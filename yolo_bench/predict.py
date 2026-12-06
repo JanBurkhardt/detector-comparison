@@ -135,19 +135,30 @@ def _ffmpeg_available() -> bool:
     return shutil.which("ffmpeg") is not None
 
 
-def _nvenc_available() -> bool:
-    """Quick probe: can ffmpeg open h264_nvenc? (needs a free CUDA context)"""
+def _nvenc_available() -> tuple[bool, str]:
+    """Quick probe: can ffmpeg open h264_nvenc? (needs a free CUDA context)
+
+    Returns (available, reason). ``reason`` is a short human-readable
+    explanation of why NVENC is unavailable (empty when available).
+    """
     if not _ffmpeg_available():
-        return False
+        return False, "ffmpeg not on PATH"
     try:
         r = subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error",
              "-f", "lavfi", "-i", "testsrc=size=64x64:rate=1:duration=0.1",
-             "-c:v", "h264_nvenc", "-an", "/dev/null"],
+             "-c:v", "h264_nvenc", "-an", "-f", "null", "-"],
             capture_output=True, timeout=15)
-        return r.returncode == 0
-    except Exception:
-        return False
+        if r.returncode == 0:
+            return True, ""
+        err = r.stderr.decode(errors="replace").strip()
+        # Surface the most useful line (e.g. CUDA_ERROR_OUT_OF_MEMORY).
+        for line in reversed(err.splitlines()):
+            if "CUDA_ERROR" in line or "No capable devices" in line:
+                return False, line.strip()
+        return False, err.splitlines()[-1] if err else f"exit code {r.returncode}"
+    except Exception as e:
+        return False, str(e)
 
 
 def _make_writer(out: Path, fps: float, w: int, h: int,
@@ -173,9 +184,11 @@ def _make_writer(out: Path, fps: float, w: int, h: int,
                              ["-preset", "veryfast"]), "libx264 (CPU)"
 
     # auto: try nvenc → x264 → mp4v
-    if _nvenc_available():
+    ok, reason = _nvenc_available()
+    if ok:
         return _FfmpegWriter(out, fps, w, h, "h264_nvenc",
                              ["-preset", "p5"]), "h264_nvenc"
+    print(f"[predict] NVENC unavailable ({reason}); falling back to libx264 (CPU)")
     return _FfmpegWriter(out, fps, w, h, "libx264",
                          ["-preset", "veryfast"]), "libx264 (CPU)"
 

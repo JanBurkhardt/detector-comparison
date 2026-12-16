@@ -12,7 +12,8 @@ webcam annotation.
 - A display for the OpenCV webcam window
 
 Install the Python dependencies after installing the CUDA-enabled PyTorch build
-that matches the machine:
+that matches the machine. Run the commands in this document from the
+`cv-platform/experiments/detector-comparison` directory:
 
 ```bash
 pip install -r requirements.txt

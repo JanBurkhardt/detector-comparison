@@ -23,7 +23,8 @@ results/*
 !results/rtx3070m.md
 !results/orin-nano.csv
 !results/orin-nano.md
-
+!results/orinnx.csv
+!results/orinnx.md
 # video results
 out/*
 
